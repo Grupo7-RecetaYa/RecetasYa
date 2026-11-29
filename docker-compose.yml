@@ -1,0 +1,298 @@
+services:
+
+  auth-db:
+    image: postgres:16
+    container_name: auth-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: auth_db
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "5433:5432"
+    volumes:
+      - auth-db-data:/var/lib/postgresql/data
+    # "healthy" = Postgres ya acepta conexiones (no basta con que el
+    # contenedor esté levantado).
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d auth_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  receta-db:
+    image: postgres:16
+    container_name: receta-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: receta_db
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "5434:5432"
+    volumes:
+      - receta-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d receta_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  inventory-db:
+    image: postgres:16
+    container_name: inventory-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: inventory_db
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "5435:5432"
+    volumes:
+      - inventory-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d inventory_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  dispensing-db:
+    image: postgres:16
+    container_name: dispensing-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: dispensing_db
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "5436:5432"
+    volumes:
+      - dispensing-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d dispensing_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  # LocalStack: emula SQS localmente para no depender de una cuenta AWS
+  # mientras se desarrolla y prueba en el equipo.
+  localstack:
+    image: localstack/localstack:latest
+    container_name: localstack
+    restart: unless-stopped
+    environment:
+      - SERVICES=sqs
+      - DEBUG=1
+      - LOCALSTACK_AUTH_TOKEN=${LOCALSTACK_AUTH_TOKEN}
+    # Crea las colas al arrancar, para no tener que crearlas a mano.
+    command: >
+      sh -c "awslocal sqs create-queue --queue-name reserva-stock-queue &&
+             awslocal sqs create-queue --queue-name notificacion-queue &&
+             sleep infinity"
+    ports:
+      - "4566:4566"
+    volumes:
+      - localstack-data:/var/lib/localstack
+    healthcheck:
+      test: ["CMD-SHELL", "awslocal sqs list-queues > /dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  auth-service:
+    build: https://github.com/Grupo7-RecetaYa/auth-service.git#main
+    container_name: auth-service
+    restart: unless-stopped
+    depends_on:
+      auth-db:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://auth-db:5432/auth_db
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY}
+      # Perfil de datos semilla (usuarios de prueba); quitar en producción.
+      SPRING_PROFILES_ACTIVE: seed
+      # Contraseña de los usuarios semilla (medico1 / farma1).
+      SEED_PASSWORD: ${SEED_PASSWORD}
+    ports:
+      - "8081:8081"
+    healthcheck:
+      # Las imágenes de servicios son Alpine: wget es de busybox.
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8081/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+  receta-service:
+    build: https://github.com/Grupo7-RecetaYa/receta-service.git#main
+    container_name: receta-service
+    restart: unless-stopped
+    depends_on:
+      receta-db:
+        condition: service_healthy
+      localstack:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://receta-db:5432/receta_db
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY}
+      AWS_SQS_ENDPOINT: http://localstack:4566
+    ports:
+      - "8082:8082"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8082/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+  inventory-service:
+    build: https://github.com/Grupo7-RecetaYa/inventory-service.git#main
+    container_name: inventory-service
+    restart: unless-stopped
+    depends_on:
+      inventory-db:
+        condition: service_healthy
+      localstack:
+        condition: service_healthy
+      # llama a receta-service (PATCH /recetas/{id}/estado) cuando reserva,
+      # así que espera a que esté respondiendo, no solo a que esté encendido.
+      receta-service:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://inventory-db:5432/inventory_db
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY}
+      AWS_SQS_ENDPOINT: http://localstack:4566
+      RECETA_SERVICE_URL: http://receta-service:8082
+      # Perfil de datos semilla (stock de prueba); quitar en producción.
+      SPRING_PROFILES_ACTIVE: seed
+    ports:
+      - "8083:8083"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8083/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+  dispensing-service:
+    build: https://github.com/Grupo7-RecetaYa/dispensing-service.git#main
+    container_name: dispensing-service
+    restart: unless-stopped
+    depends_on:
+      dispensing-db:
+        condition: service_healthy
+      receta-service:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://dispensing-db:5432/dispensing_db
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY}
+      RECETA_SERVICE_URL: http://receta-service:8082
+    ports:
+      - "8084:8084"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8084/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+  notification-service:
+    build: https://github.com/Grupo7-RecetaYa/notification-service.git#main
+    container_name: notification-service
+    restart: unless-stopped
+    depends_on:
+      localstack:
+        condition: service_healthy
+      # consulta GET /internal/usuarios/{username} para saber a quién escribir.
+      auth-service:
+        condition: service_healthy
+      inventory-service:
+        condition: service_healthy
+      mailpit:
+        condition: service_healthy
+    environment:
+      AWS_SQS_ENDPOINT: http://localstack:4566
+      AUTH_SERVICE_URL: http://auth-service:8081
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY}
+      MAIL_HOST: mailpit
+      MAIL_PORT: 1025
+    ports:
+      - "8085:8085"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8085/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+  # Punto de entrada único: los clientes solo conocen el puerto 8080.
+  # Enruta /api/<servicio>/** al servicio correspondiente.
+  api-gateway:
+    build: https://github.com/Grupo7-RecetaYa/api-gateway.git#main
+    container_name: api-gateway
+    restart: unless-stopped
+    # Solo espera a que los servicios estén encendidos: es un proxy, si un
+    # backend cae devuelve 502/503 sin necesidad de bloquear su arranque.
+    depends_on:
+      - auth-service
+      - receta-service
+      - inventory-service
+      - dispensing-service
+      - notification-service
+    environment:
+      AUTH_SERVICE_URL: http://auth-service:8081
+      RECETA_SERVICE_URL: http://receta-service:8082
+      INVENTORY_SERVICE_URL: http://inventory-service:8083
+      DISPENSING_SERVICE_URL: http://dispensing-service:8084
+      # Orígenes permitidos para el frontend (CORS): el navegador entra por el
+      # gateway, así que el preflight OPTIONS se resuelve aquí y no en cada
+      # microservicio. Por defecto, el puerto del Live Server.
+      FRONTEND_ORIGINS: ${FRONTEND_ORIGINS:-http://localhost:5501,http://127.0.0.1:5501}
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8080/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+  # SMTP de desarrollo: captura los emails que envía notification-service
+  # y los muestra en la interfaz web http://localhost:8025.
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: mailpit
+    restart: unless-stopped
+    ports:
+      - "1025:1025" # SMTP
+      - "8025:8025" # Interfaz web
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8025/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+volumes:
+  auth-db-data:
+  receta-db-data:
+  inventory-db-data:
+  dispensing-db-data:
+  localstack-data:
