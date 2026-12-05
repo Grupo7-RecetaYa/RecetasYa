@@ -201,7 +201,7 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
       JWT_SECRET: ${JWT_SECRET}
       INTERNAL_API_KEY: ${INTERNAL_API_KEY}
-      AWS_SQS_ENDPOINT: http://localstack:4566
+      AWS_SQS_ENDPOINT: aws
     networks:
       - recetaya-net
     healthcheck:
@@ -228,7 +228,7 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
       JWT_SECRET: ${JWT_SECRET}
       INTERNAL_API_KEY: ${INTERNAL_API_KEY}
-      AWS_SQS_ENDPOINT: http://localstack:4566
+      AWS_SQS_ENDPOINT: aws
       RECETA_SERVICE_URL: http://receta-service:8082
       # Datos semilla (stock de prueba). Quitar en produccion.
       SPRING_PROFILES_ACTIVE: seed
@@ -280,7 +280,7 @@ services:
   notification-service:
     image: ghcr.io/grupo7-recetaya/notification-service:${IMAGE_TAG:-latest}
     environment:
-      AWS_SQS_ENDPOINT: http://localstack:4566
+      AWS_SQS_ENDPOINT: aws
       AUTH_SERVICE_URL: http://auth-service:8081
       INTERNAL_API_KEY: ${INTERNAL_API_KEY}
       MAIL_HOST: mailpit
