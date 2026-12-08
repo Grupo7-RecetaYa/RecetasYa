@@ -4,6 +4,14 @@ Plataforma de recetas electrónicas: los médicos emiten recetas y las farmacias
 
 Este repositorio contiene la **orquestación** del sistema (Docker Compose, stack de Docker Swarm y scripts del clúster). El código de cada componente vive en su propio repositorio.
 
+## Integrantes
+
+### Grupo 7, JVY0101.
+* JAVIER ALEJANDRO CASTILLO ONATT
+*  JOSE JESUS IBANEZ MUNOZ
+* BENJAMIN SEBASTIAN SEGOVIA VALENZUELA
+
+---
 ## Repositorios
 
 | Componente | Puerto | Responsabilidad | Repositorio |
@@ -144,6 +152,3 @@ El valor `AWS_SQS_ENDPOINT=aws` en el stack indica usar SQS real; con una URL (p
 | Provisión de servicios cloud desde el pipeline | Pendiente (hoy se crean desde la consola; pasos en el README de la Lambda) |
 | API Gateway gestionado en AWS | Pendiente (el punto de entrada es el servicio `api-gateway`, de Spring) |
 
-## Integrantes
-
-Grupo 7, JVY0101.
