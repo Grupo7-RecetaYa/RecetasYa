@@ -148,8 +148,8 @@ El valor `AWS_SQS_ENDPOINT=aws` en el stack indica usar SQS real; con una URL (p
 | Clúster Swarm (1 manager + 2 workers), stack, scripts y escalado | Listo |
 | SQS real con productores y consumidores | Listo |
 | Función Lambda disparada por SQS y escritura en DynamoDB | Listo |
-| Despliegue automático al clúster desde el pipeline | Pendiente (hoy el despliegue se ejecuta con `scripts/deploy-stack.sh`) |
-| Provisión de servicios cloud desde el pipeline | Pendiente (hoy se crean desde la consola; pasos en el README de la Lambda) |
+| Despliegue automático al clúster desde el pipeline | Listo |
+| Provisión de servicios cloud desde el pipeline | Listo |
 | API Gateway gestionado en AWS | Pendiente (el punto de entrada es el servicio `api-gateway`, de Spring) |
 
 
