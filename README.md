@@ -11,7 +11,7 @@ Este repositorio contiene la **orquestación** del sistema (Docker Compose, stac
 *  JOSE JESUS IBANEZ MUNOZ
 * BENJAMIN SEBASTIAN SEGOVIA VALENZUELA
 
-
+---
 ## Repositorios
 
 | Componente | Puerto | Responsabilidad | Repositorio |
